@@ -6,7 +6,12 @@ from pathlib import Path
 from typing import Any
 
 class CacheService:
-    DEFAULT_CACHE_PATH = Path(__file__).resolve().parents[1] / "cache" / "stock_master.json"
+    _cache_env = os.getenv("STOCK_MASTER_CACHE_PATH")
+    DEFAULT_CACHE_PATH = (
+        Path(_cache_env)
+        if _cache_env
+        else Path(__file__).resolve().parents[1] / "cache" / "stock_master.json"
+    )
     _lock = threading.RLock()
 
     def __init__(self, cache_path: str | Path | None = None, ttl_days: int = 7):

@@ -13,7 +13,9 @@ import StockAnalyzerPage from "./pages/StockAnalyzerPage";
 import PortfolioLivePage from "./pages/PortfolioLivePage";
 import RiskAnalyticsPage from "./pages/RiskAnalyticsPage";
 import MTFDashboardPage from "./pages/MTFDashboardPage";
+import MTFStockMasterPage from "./pages/MTFStockMasterPage";
 import MTFConcentrationPage from "./pages/MTFConcentrationPage";
+import SingleStockExposurePage from "./pages/SingleStockExposurePage";
 import EnterpriseRMSPage from "./pages/EnterpriseRMSPage";
 import EnterpriseRMSHistoryPage from "./pages/EnterpriseRMSHistoryPage";
 import AboutPage from "./pages/AboutPage";
@@ -51,6 +53,10 @@ export default function App() {
             path="/mtf-dashboard"
             element={<MTFDashboardPage />}
           />
+          <Route
+            path="/mtf-stock-master"
+            element={<MTFStockMasterPage />}
+          />
 
           {/* MTF Concentration Risk */}
           <Route
@@ -58,9 +64,15 @@ export default function App() {
             element={<MTFConcentrationPage />}
           />
 
+          {/* Single Stock Exposure Condition */}
+          <Route
+            path="/single-stock-exposure"
+            element={<SingleStockExposurePage />}
+          />
+
           {/* Historical Risk Analytics */}
           <Route
-            path="/enterprise-rms/history"
+            path="/historical-risk"
             element={<EnterpriseRMSHistoryPage />}
           />
 

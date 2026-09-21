@@ -76,3 +76,84 @@ def test_config_changes_flow_through_without_code_changes() -> None:
     assert row["Client Limit"] == 6_000_000
     assert row["Member Limit"] == 100_000_000
     assert row["Client Status"] == "Within Limit"
+
+def test_unknown_classification_is_unclassified_not_breach():
+    """Unknown stock classification must not become a zero-limit breach."""
+    import pandas as pd
+
+    from core.services.single_stock_exposure_service import (
+        SingleStockExposureService,
+    )
+
+    dataframe = pd.DataFrame(
+        [
+            {
+                "AccountId": "UNKNOWN001",
+                "Symbol": "UNKNOWN",
+                "BUY VALUE": 10_000_000,
+                "MarKet Cap Category": "",
+                "Is NIFTY 50": False,
+                "Is NIFTY NEXT 100": False,
+                "Is F&O": False,
+            }
+        ]
+    )
+
+    service = SingleStockExposureService()
+    result = service.calculate(dataframe)
+
+    row = result.iloc[0]
+
+    assert pd.isna(row["Client Limit"])
+    assert pd.isna(row["Client Utilization %"])
+    assert row["Client Status"] == "Unclassified"
+    assert row["Member Status"] == "Within Limit"
+    assert row["Overall Status"] == "Unclassified"
+
+def test_member_breach_overrides_unclassified_client():
+    """A member-level breach must override an unclassified client status."""
+    import pandas as pd
+
+    from core.config.single_stock_exposure import SingleStockExposureConfig
+    from core.services.single_stock_exposure_service import (
+        SingleStockExposureService,
+    )
+
+    config = SingleStockExposureConfig(
+        mtf_approved_for_member=10_000_000,
+    )
+
+    dataframe = pd.DataFrame(
+        [
+            {
+                "AccountId": "UNKNOWN001",
+                "Symbol": "UNKNOWN",
+                "BUY VALUE": 6_000_000,
+                "MarKet Cap Category": "",
+                "Is NIFTY 50": False,
+                "Is NIFTY NEXT 100": False,
+                "Is F&O": False,
+            },
+            {
+                "AccountId": "UNKNOWN002",
+                "Symbol": "UNKNOWN",
+                "BUY VALUE": 6_000_000,
+                "MarKet Cap Category": "",
+                "Is NIFTY 50": False,
+                "Is NIFTY NEXT 100": False,
+                "Is F&O": False,
+            },
+        ]
+    )
+
+    service = SingleStockExposureService()
+    result = service.calculate(dataframe, config=config)
+
+    row = result.iloc[0]
+
+    assert pd.isna(row["Client Limit"])
+    assert row["Client Status"] == "Unclassified"
+    assert row["Member Exposure"] == 12_000_000
+    assert row["Member Limit"] == 2_000_000
+    assert row["Member Status"] == "Breach"
+    assert row["Overall Status"] == "Breach"    

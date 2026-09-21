@@ -8,13 +8,14 @@ import {
   Brightness7,
   Dashboard,
   History,
-  InfoOutlined,
+  Info,
   Logout,
   Menu as MenuIcon,
   Search,
   Security,
   ShowChart,
   Star,
+  TableView,
   TrendingUp,
 } from "@mui/icons-material";
 import {
@@ -91,14 +92,24 @@ const navigation = [
     icon: <AccountBalance />,
   },
   {
-  label: "MTF Concentration",
-  path: "/mtf-concentration",
-  icon: <Assessment />,
+    label: "MTF Stock Master",
+    path: "/mtf-stock-master",
+    icon: <TableView />,
   },
   {
-  label: "Historical Risk Analytics",
-  path: "/enterprise-rms/history",
-  icon: <History />,
+    label: "MTF Concentration",
+    path: "/mtf-concentration",
+    icon: <Assessment />,
+  },
+  {
+    label: "Single Stock Exposure",
+    path: "/single-stock-exposure",
+    icon: <Security />,
+  },
+  {
+    label: "Historical Risk Analytics",
+    path: "/historical-risk",
+    icon: <History />,
   },
   {
     label: "Enterprise RMS",
@@ -106,9 +117,9 @@ const navigation = [
     icon: <AdminPanelSettings />,
   },
   {
-  label: "About",
-  path: "/about",
-  icon: <InfoOutlined />,
+    label: "About",
+    path: "/about",
+    icon: <Info />,
   },
 ];
 
@@ -142,7 +153,9 @@ export default function AppLayout() {
           <ListItemButton
             component={Link}
             key={item.path}
-            selected={location.pathname === item.path}
+            selected={location.pathname.startsWith(
+              item.path,
+            )}
             to={item.path}
             onClick={() => setMobileOpen(false)}
           >
