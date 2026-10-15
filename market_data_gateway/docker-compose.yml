@@ -1,0 +1,18 @@
+services:
+  market-data-gateway:
+    build: .
+    container_name: finance-market-data-gateway
+    restart: unless-stopped
+    env_file:
+      - .env
+    ports:
+      - "8001:8000"
+    networks:
+      - market_data_gateway_default
+      - financeutilitysuite_default
+
+networks:
+  market_data_gateway_default:
+    external: true
+  financeutilitysuite_default:
+    external: true
