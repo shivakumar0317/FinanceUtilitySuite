@@ -154,10 +154,7 @@ class OptionChainHistory:
     ) -> None:
         """Validate a normalized option-chain dataframe."""
 
-        if not isinstance(
-            dataframe,
-            pd.DataFrame,
-        ):
+        if not isinstance(dataframe, pd.DataFrame):
             raise TypeError(
                 "dataframe must be a pandas DataFrame."
             )
@@ -166,20 +163,30 @@ class OptionChainHistory:
             "expiry_date",
             "strike",
             "option_type",
-            "last_price",
             "volume",
             "open_interest",
         }
 
         missing = sorted(
-            required_columns
-            - set(dataframe.columns)
+            required_columns - set(dataframe.columns)
         )
 
         if missing:
             raise ValueError(
                 "Missing required option-chain columns: "
                 f"{missing}"
+            )
+
+        premium_columns = {
+            "last_price",
+            "close",
+            "settlement_price",
+        }
+
+        if not premium_columns.intersection(dataframe.columns):
+            raise ValueError(
+                "Missing premium column. Expected one of: "
+                "last_price, close, settlement_price."
             )
 
     # ------------------------------------------------------------------
@@ -240,9 +247,15 @@ class OptionChainHistory:
             result["strike"]
         )
 
-        result["last_price"] = self._safe_numeric(
-            result["last_price"]
-        )
+        for column in (
+            "last_price",
+            "close",
+            "settlement_price",
+        ):
+            if column in result.columns:
+                result[column] = self._safe_numeric(
+                    result[column]
+                )
 
         result["volume"] = self._safe_numeric(
             result["volume"]
@@ -483,7 +496,6 @@ class OptionChainHistory:
                 premium=("premium", "last"),
             )
         )
-
 
     # ------------------------------------------------------------------
     # Percentage change helper

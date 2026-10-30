@@ -284,3 +284,17 @@ def test_expiry_configuration_filters_snapshot(
     result = history.compare(previous_data, current_data)
 
     assert set(result["expiry_date"]) == {"2026-10-29"}
+
+
+
+def test_prepare_snapshot_accepts_close_without_last_price(
+    history,
+    current_data,
+):
+    dataframe = current_data.drop(columns=["last_price"]).copy()
+    dataframe["close"] = [120, 115, 60]
+
+    result = history.prepare_snapshot(dataframe)
+
+    assert not result.empty
+    assert "close" in result.columns
