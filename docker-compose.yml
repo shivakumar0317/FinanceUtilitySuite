@@ -35,11 +35,13 @@ services:
       DEBUG: "false"
       UPLOAD_DIR: /app/uploads
       DATABASE_URL: postgresql+psycopg://finance_user:finance_password@postgres:5432/finance_utility_suite
-      JWT_SECRET_KEY: change-this-before-production
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Set JWT_SECRET_KEY in root .env}
       JWT_ALGORITHM: HS256
       ACCESS_TOKEN_EXPIRE_MINUTES: "30"
       CORS_ORIGINS: http://localhost,http://127.0.0.1
       STOCK_MASTER_CACHE_PATH: /app/data/stock_master.json
+      MARKET_DATA_GATEWAY_URL: http://finance-market-data-gateway:8000
+      MARKET_DATA_GATEWAY_KEY: ${MARKET_DATA_GATEWAY_KEY:?Set MARKET_DATA_GATEWAY_KEY in root .env}
     ports:
       - "8000:8000"
     healthcheck:

@@ -10,6 +10,7 @@ from backend.api.analytics_routes import router as analytics_router
 from backend.api.auth_routes import router as auth_router
 from backend.api.market_dashboard_routes import router as market_dashboard_router
 from backend.api.market_routes import router as market_router
+from backend.api.market_data_gateway_routes import router as market_data_gateway_router
 from backend.api.mtf_routes import router as mtf_router
 from backend.api.mtf_concentration_routes import (router as mtf_concentration_router,)
 from backend.api.single_stock_exposure_routes import (router as single_stock_exposure_router,)
@@ -57,6 +58,7 @@ app.include_router(auth_router)
 app.include_router(portfolio_router)
 app.include_router(analytics_router)
 app.include_router(market_router)
+app.include_router(market_data_gateway_router)
 app.include_router(market_dashboard_router)
 app.include_router(watchlist_router)
 app.include_router(stock_router)
