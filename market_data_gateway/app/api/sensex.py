@@ -1,7 +1,11 @@
+
 from fastapi import APIRouter, Depends, HTTPException
 
 from app.api.auth import require_gateway_key
-from app.services.angelone_service import AngelOneService
+from app.services.angelone_service import (
+    AngelOneRateLimitError,
+    AngelOneService,
+)
 
 router = APIRouter(prefix="/market", tags=["market"])
 
@@ -22,7 +26,7 @@ def get_sensex() -> dict:
 
         data = _service.market_data(
             mode="LTP",
-            exchange_tokens={"BSE": ["1"]},
+            exchange_tokens={"BSE": ["99919000"]},
         )
 
         return {
@@ -32,8 +36,13 @@ def get_sensex() -> dict:
 
     except HTTPException:
         raise
+    except AngelOneRateLimitError as exc:
+        raise HTTPException(
+            status_code=429,
+            detail="Angel One API rate limit reached. Please retry later.",
+        ) from exc
     except Exception as exc:
         raise HTTPException(
             status_code=502,
-            detail=str(exc),
+            detail="Angel One market-data request failed. Check gateway logs.",
         ) from exc

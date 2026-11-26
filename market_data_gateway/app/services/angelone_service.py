@@ -1,11 +1,35 @@
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 import pyotp
 from SmartApi import SmartConnect
 
 from app.config import settings
+
+class SmartApiSensitiveLogFilter(logging.Filter):
+    """Prevent SmartApi from logging authentication request details."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        message = record.getMessage()
+
+        if (
+            "Error occurred while making a" in message
+            and ("Headers:" in message or "Request:" in message)
+        ):
+            record.msg = (
+                "SmartApi request failed. "
+                "Sensitive request headers and body have been redacted."
+            )
+            record.args = ()
+
+        return True
+
+
+logging.getLogger("logzero_default").addFilter(
+    SmartApiSensitiveLogFilter()
+)
 
 class AngelOneRateLimitError(RuntimeError):
     """Raised when Angel One explicitly reports an API rate limit."""
