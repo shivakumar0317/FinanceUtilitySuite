@@ -16,9 +16,10 @@ Version: 1.0
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Iterable
+from typing import Iterable, TYPE_CHECKING
 
-from .opportunity_scanner import Opportunity
+if TYPE_CHECKING:
+    from .opportunity_scanner import Opportunity
 
 
 @dataclass(frozen=True)
@@ -50,7 +51,7 @@ class RankedOpportunity:
 
     @property
     def score(self) -> float:
-        """Return recommendation score."""
+        """Return the signed recommendation score."""
         return float(self.opportunity.decision.score)
 
     @property
@@ -76,7 +77,7 @@ class OpportunityRanker:
     Ranking priority:
 
     1. Tradeable opportunities
-    2. Recommendation score
+    2. Recommendation score magnitude (absolute value)
     3. Confidence
     4. Risk/reward ratio
     """
@@ -119,18 +120,18 @@ class OpportunityRanker:
     def _ranking_key(
         opportunity: Opportunity,
     ) -> tuple[float, float, float, float]:
-        """Build ranking key."""
+        """Build ranking key without bias toward bullish scores."""
 
         decision = opportunity.decision
 
         tradeable = 1.0 if decision.tradeable else 0.0
-        score = float(decision.score)
+        score_magnitude = abs(float(decision.score))
         confidence = float(decision.confidence)
         risk_reward = float(decision.risk_reward_ratio)
 
         return (
             tradeable,
-            score,
+            score_magnitude,
             confidence,
             risk_reward,
         )

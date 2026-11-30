@@ -25,6 +25,7 @@ from .feature_models import FeatureSnapshot
 from .instrument_feature_engine import InstrumentFeatureEngine, OptionMarketData
 from .instrument_models import Instrument
 from .trading_decision_engine import TradingDecision, TradingDecisionEngine
+from .opportunity_ranker import OpportunityRanker
 
 
 @dataclass(frozen=True)
@@ -171,35 +172,10 @@ class OpportunityScanner:
         *,
         tradeable_only: bool = False,
     ) -> list[Opportunity]:
-        """Rank successful opportunities by decision quality."""
+        """Rank opportunities using the authoritative ranker."""
 
-        filtered = list(opportunities)
-
-        if tradeable_only:
-            filtered = [
-                opportunity
-                for opportunity in filtered
-                if opportunity.decision.tradeable
-            ]
-
-        return sorted(
-            filtered,
-            key=OpportunityScanner._ranking_key,
-            reverse=True,
+        ranked = OpportunityRanker().rank(
+            opportunities,
+            tradeable_only=tradeable_only,
         )
-
-    @staticmethod
-    def _ranking_key(opportunity: Opportunity) -> tuple[float, ...]:
-        decision = opportunity.decision
-
-        tradeable = 1.0 if decision.tradeable else 0.0
-        score = float(decision.score)
-        confidence = float(decision.confidence)
-        risk_reward = float(decision.risk_reward_ratio)
-
-        return (
-            tradeable,
-            score,
-            confidence,
-            risk_reward,
-        )
+        return [item.opportunity for item in ranked]

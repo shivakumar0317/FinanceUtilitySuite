@@ -1,6 +1,5 @@
 """Regression tests for the Trading Recommendation System scanners."""
 
-
 import pandas as pd
 import pytest
 
@@ -168,13 +167,15 @@ def test_scan_many_continues_after_instrument_failure():
     assert result.failure_count == 1
     assert result.requested_count == 3
 
-    assert [
-        item.instrument.symbol for item in result.opportunities
-    ] == ["SENSEX", "BANKNIFTY"]
+    assert [item.instrument.symbol for item in result.opportunities] == [
+        "SENSEX",
+        "BANKNIFTY",
+    ]
 
     assert result.failures[0].symbol == "NIFTY"
     assert result.failures[0].error_type == "ValueError"
     assert "Feature calculation failed for NIFTY" in result.failures[0].message
+
 
 def test_scan_many_reports_all_failures():
     scanner = make_scanner(failed_symbols={"SENSEX", "NIFTY"})
@@ -196,10 +197,8 @@ def test_scan_many_reports_all_failures():
         "NIFTY",
     }
 
-    assert all(
-        failure.error_type == "ValueError"
-        for failure in result.failures
-    )
+    assert all(failure.error_type == "ValueError" for failure in result.failures)
+
 
 def test_universe_scan_retains_successes_and_exposes_failures():
     scanner = make_scanner(failed_symbols={"NIFTY"})
@@ -251,3 +250,135 @@ def test_single_instrument_scan_still_propagates_errors():
         match="Feature calculation failed for NIFTY",
     ):
         scanner.scan(make_scan_input("NIFTY"))
+
+
+def test_opportunity_ranker_uses_directional_score_magnitude():
+    from core.services.trading.opportunity_ranker import OpportunityRanker
+    from core.services.trading.opportunity_scanner import Opportunity
+
+    bullish = FakeDecision("BULLISH")
+    bullish.score = 80.0
+
+    bearish = FakeDecision("BEARISH")
+    bearish.score = -90.0
+
+    opportunities = [
+        Opportunity(make_instrument("BULLISH"), bullish, object()),
+        Opportunity(make_instrument("BEARISH"), bearish, object()),
+    ]
+
+    ranked = OpportunityRanker().rank(opportunities)
+
+    assert [item.symbol for item in ranked] == ["BEARISH", "BULLISH"]
+
+
+def test_opportunity_scanner_uses_directional_score_magnitude():
+    from core.services.trading.opportunity_scanner import Opportunity
+
+    bullish = FakeDecision("BULLISH")
+    bullish.score = 80.0
+
+    bearish = FakeDecision("BEARISH")
+    bearish.score = -90.0
+
+    opportunities = [
+        Opportunity(make_instrument("BULLISH"), bullish, object()),
+        Opportunity(make_instrument("BEARISH"), bearish, object()),
+    ]
+
+    ranked = OpportunityScanner.rank(opportunities)
+
+    assert [item.instrument.symbol for item in ranked] == [
+        "BEARISH",
+        "BULLISH",
+    ]
+
+
+def test_opportunity_ranker_prioritizes_tradeable_opportunities():
+    from core.services.trading.opportunity_ranker import OpportunityRanker
+    from core.services.trading.opportunity_scanner import Opportunity
+
+    tradeable = FakeDecision("TRADEABLE")
+    tradeable.score = 80.0
+    tradeable.tradeable = True
+
+    non_tradeable = FakeDecision("NON_TRADEABLE")
+    non_tradeable.score = 80.0
+    non_tradeable.tradeable = False
+
+    opportunities = [
+        Opportunity(make_instrument("NON_TRADEABLE"), non_tradeable, object()),
+        Opportunity(make_instrument("TRADEABLE"), tradeable, object()),
+    ]
+
+    ranked = OpportunityRanker().rank(opportunities)
+
+    assert [item.symbol for item in ranked] == [
+        "TRADEABLE",
+        "NON_TRADEABLE",
+    ]
+
+
+def test_opportunity_ranker_uses_confidence_as_tiebreaker():
+    from core.services.trading.opportunity_ranker import OpportunityRanker
+    from core.services.trading.opportunity_scanner import Opportunity
+
+    high = FakeDecision("HIGH_CONFIDENCE")
+    high.confidence = 90.0
+
+    low = FakeDecision("LOW_CONFIDENCE")
+    low.confidence = 70.0
+
+    opportunities = [
+        Opportunity(make_instrument("LOW_CONFIDENCE"), low, object()),
+        Opportunity(make_instrument("HIGH_CONFIDENCE"), high, object()),
+    ]
+
+    ranked = OpportunityRanker().rank(opportunities)
+
+    assert [item.symbol for item in ranked] == [
+        "HIGH_CONFIDENCE",
+        "LOW_CONFIDENCE",
+    ]
+
+
+def test_opportunity_ranker_uses_risk_reward_as_tiebreaker():
+    from core.services.trading.opportunity_ranker import OpportunityRanker
+    from core.services.trading.opportunity_scanner import Opportunity
+
+    high = FakeDecision("HIGH_RR")
+    high.risk_reward_ratio = 3.0
+
+    low = FakeDecision("LOW_RR")
+    low.risk_reward_ratio = 2.0
+
+    opportunities = [
+        Opportunity(make_instrument("LOW_RR"), low, object()),
+        Opportunity(make_instrument("HIGH_RR"), high, object()),
+    ]
+
+    ranked = OpportunityRanker().rank(opportunities)
+
+    assert [item.symbol for item in ranked] == ["HIGH_RR", "LOW_RR"]
+
+
+def test_opportunity_ranker_tradeable_only_excludes_non_tradeable():
+    from core.services.trading.opportunity_ranker import OpportunityRanker
+    from core.services.trading.opportunity_scanner import Opportunity
+
+    tradeable = FakeDecision("TRADEABLE")
+    non_tradeable = FakeDecision("NON_TRADEABLE")
+    non_tradeable.tradeable = False
+
+    opportunities = [
+        Opportunity(make_instrument("TRADEABLE"), tradeable, object()),
+        Opportunity(make_instrument("NON_TRADEABLE"), non_tradeable, object()),
+    ]
+
+    ranked = OpportunityRanker().rank(
+        opportunities,
+        tradeable_only=True,
+    )
+
+    assert [item.symbol for item in ranked] == ["TRADEABLE"]
+    assert all(item.tradeable for item in ranked)
