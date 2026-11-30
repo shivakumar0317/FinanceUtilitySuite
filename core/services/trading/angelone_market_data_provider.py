@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from typing import Any
 from datetime import datetime
 
+import math
 import pandas as pd
 
 from core.services.trading.instrument_models import Instrument, InstrumentType
@@ -20,6 +21,7 @@ from backend.services.market_data_gateway import (
     MarketDataGatewayError,
     MarketDataGatewayRateLimitError,
 )
+
 
 @dataclass(frozen=True)
 class AngelOneProviderConfig:
@@ -74,34 +76,31 @@ class AngelOneMarketDataProvider(MarketDataProvider):
             "1h": "ONE_HOUR",
             "1d": "ONE_DAY",
         }
-        return mapping.get((interval or "1d").lower(), "ONE_DAY")
+        key = (interval or "1d").lower()
+        if key not in mapping:
+            raise MarketDataProviderError(
+                f"Unsupported candle interval: {interval!r}. "
+                f"Supported intervals: {', '.join(mapping)}"
+            )
+        return mapping[key]
 
     def get_history(self, request: MarketDataRequest) -> MarketDataResult:
-        exchange, symbol, token = self._resolve_market_identity(
-            request.instrument
-        )
+        exchange, symbol, token = self._resolve_market_identity(request.instrument)
         params: dict[str, Any] = {
             "exchange": exchange,
             "symboltoken": token,
             "interval": self._map_interval(request.interval),
             "fromdate": (
-                request.start.strftime("%Y-%m-%d %H:%M")
-                if request.start
-                else None
+                request.start.strftime("%Y-%m-%d %H:%M") if request.start else None
             ),
-            "todate": (
-                request.end.strftime("%Y-%m-%d %H:%M")
-                if request.end
-                else None
-            ),
+            "todate": (request.end.strftime("%Y-%m-%d %H:%M") if request.end else None),
         }
 
         try:
             response = self.client.get_candles(params)
         except MarketDataGatewayRateLimitError as exc:
             raise MarketDataRateLimitError(
-                f"Angel One historical data rate limit reached for {symbol}: "
-                f"{exc}"
+                f"Angel One historical data rate limit reached for {symbol}: {exc}"
             ) from exc
         except (MarketDataGatewayError, ValueError) as exc:
             raise MarketDataProviderError(
@@ -124,43 +123,27 @@ class AngelOneMarketDataProvider(MarketDataProvider):
 
     def get_option_data(
         self,
-        request: MarketDataRequest,
+        instrument: Instrument,
+        *,
+        underlying_price: float,
     ) -> OptionDataResult:
-        instrument = request.instrument
-
         if instrument.instrument_type not in {
             InstrumentType.INDEX_OPTION,
             InstrumentType.EQUITY_OPTION,
         }:
-            return OptionDataResult.empty(
-                instrument=instrument,
-                source=self.name,
+            raise MarketDataProviderError(
+                f"Option data requested for non-option instrument: "
+                f"{instrument.display_name}"
             )
 
-        exchange, symbol, token = self._resolve_market_identity(instrument)
-
-        try:
-            response = self.client.get_ltp(
-                exchange=exchange,
-                trading_symbol=symbol,
-                symbol_token=token,
-            )
-        except MarketDataGatewayError as exc:
-            raise RuntimeError(
-                f"Angel One option data request failed for {symbol}: {exc}"
-            ) from exc
-
-        price = self._extract_price(response)
-        if price is None:
-            return OptionDataResult.empty(
-                instrument=instrument,
-                source=self.name,
-            )
-
-        return OptionDataResult(
-            instrument=instrument,
-            option_data={"ltp": price},
-            source=self.name,
+        # The current gateway provides LTP only. It does not provide
+        # the complete option metrics required by OptionMarketData.
+        # Do not fabricate missing metrics or treat LTP as sufficient
+        # evidence for a live trading recommendation.
+        raise MarketDataProviderError(
+            "Angel One option data is not yet supported: "
+            "validated option metrics, quote freshness, and premium "
+            "candle history are required."
         )
 
     @staticmethod
@@ -174,48 +157,112 @@ class AngelOneMarketDataProvider(MarketDataProvider):
         for value in candidates:
             if value is None:
                 continue
+
             try:
-                return float(value)
-            except (TypeError, ValueError):
+                price = float(value)
+            except (TypeError, ValueError, OverflowError):
                 continue
+
+            if math.isfinite(price) and price > 0:
+                return price
+
         return None
 
     @staticmethod
     def _candles_to_dataframe(response: dict[str, Any]) -> pd.DataFrame:
+        columns = [
+            "timestamp",
+            "open",
+            "high",
+            "low",
+            "close",
+            "volume",
+        ]
         data = response.get("data", response)
 
         if not isinstance(data, list):
-            return pd.DataFrame(
-                columns=["timestamp", "open", "high", "low", "close", "volume"]
-            )
+            raise ValueError("Candle response data must be a list.")
 
         rows: list[dict[str, Any]] = []
-        for candle in data:
+        parsed_timestamps: list[pd.Timestamp] = []
+
+        for index, candle in enumerate(data):
             if not isinstance(candle, (list, tuple)) or len(candle) < 6:
-                continue
+                raise ValueError(
+                    f"Candle at index {index} must contain timestamp and OHLCV."
+                )
+
+            try:
+                timestamp = pd.Timestamp(candle[0])
+            except (TypeError, ValueError, OverflowError) as exc:
+                raise ValueError(
+                    f"Candle at index {index} has an invalid timestamp."
+                ) from exc
+
+            if pd.isna(timestamp) or timestamp.tzinfo is None:
+                raise ValueError(
+                    f"Candle at index {index} must have a valid timezone-aware timestamp."
+                )
+
+            now = pd.Timestamp.now(tz="UTC")
+            timestamp_utc = timestamp.tz_convert("UTC")
+
+            if timestamp_utc > now + pd.Timedelta(seconds=2):
+                raise ValueError(
+                    "Candle timestamp exceeds the allowed future clock skew."
+                )
+
+            if parsed_timestamps and timestamp <= parsed_timestamps[-1]:
+                raise ValueError(
+                    f"Candle at index {index} has a duplicate or out-of-order timestamp."
+                )
+
+            parsed_timestamps.append(timestamp)
+
+            try:
+                open_price = float(candle[1])
+                high_price = float(candle[2])
+                low_price = float(candle[3])
+                close_price = float(candle[4])
+                volume = float(candle[5])
+            except (TypeError, ValueError, OverflowError) as exc:
+                raise ValueError(
+                    f"Candle at index {index} contains non-numeric OHLCV values."
+                ) from exc
+
+            values = (open_price, high_price, low_price, close_price, volume)
+            if not all(
+                pd.notna(value) and abs(value) != float("inf") for value in values
+            ):
+                raise ValueError(
+                    f"Candle at index {index} contains non-finite OHLCV values."
+                )
+
+            if min(open_price, high_price, low_price, close_price) <= 0:
+                raise ValueError(f"Candle at index {index} has a non-positive price.")
+            if volume < 0:
+                raise ValueError(f"Candle at index {index} has negative volume.")
+            if high_price < max(open_price, low_price, close_price):
+                raise ValueError(
+                    f"Candle at index {index} has a high below another OHLC price."
+                )
+            if low_price > min(open_price, high_price, close_price):
+                raise ValueError(
+                    f"Candle at index {index} has a low above another OHLC price."
+                )
 
             rows.append(
                 {
                     "timestamp": candle[0],
-                    "open": float(candle[1]),
-                    "high": float(candle[2]),
-                    "low": float(candle[3]),
-                    "close": float(candle[4]),
-                    "volume": float(candle[5]),
+                    "open": open_price,
+                    "high": high_price,
+                    "low": low_price,
+                    "close": close_price,
+                    "volume": volume,
                 }
             )
 
-        return pd.DataFrame(
-            rows,
-            columns=[
-                "timestamp",
-                "open",
-                "high",
-                "low",
-                "close",
-                "volume",
-            ],
-        )
+        return pd.DataFrame(rows, columns=columns)
 
     @staticmethod
     def _resolve_market_identity(
