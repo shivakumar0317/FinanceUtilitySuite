@@ -51,6 +51,8 @@ class FeatureQualityEngine:
         "1h": 60,
     }
 
+    VALIDATED_INTERVALS = frozenset({"5m"})
+
     REQUIRED_OHLC_COLUMNS = (
         "open",
         "high",
@@ -153,6 +155,9 @@ class FeatureQualityEngine:
 
         if interval_minutes is None:
             return False, "unsupported_candle_interval"
+
+        if interval not in FeatureQualityEngine.VALIDATED_INTERVALS:
+            return False, "unverified_candle_interval"
 
         market_open = current_time.replace(
             hour=9,

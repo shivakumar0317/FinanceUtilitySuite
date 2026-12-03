@@ -523,6 +523,28 @@ def test_unsupported_interval_is_rejected(engine):
     assert is_fresh is False
     assert status == "unsupported_candle_interval"
 
+@pytest.mark.parametrize(
+    "interval",
+    ["1m", "3m", "10m", "15m", "30m", "1h"],
+)
+def test_unverified_intervals_are_rejected(engine, interval):
+    now = datetime(2026, 12, 2, 9, 30, tzinfo=timezone.utc)
+
+    data = pd.DataFrame({
+        "timestamp": [
+            pd.Timestamp("2026-12-02 14:55:00", tz="Asia/Kolkata")
+        ]
+    })
+
+    is_fresh, status = engine._check_candle_freshness(
+        market_data=data,
+        interval=interval,
+        now=now,
+    )
+
+    assert is_fresh is False
+    assert status == "unverified_candle_interval"
+
 def test_incomplete_intraday_candle_is_rejected(engine):
     # 14:59 IST. The 14:55 five-minute candle
     # will not complete until 15:00 IST.
