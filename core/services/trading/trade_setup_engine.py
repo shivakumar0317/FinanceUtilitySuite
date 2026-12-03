@@ -67,6 +67,13 @@ class TradeSetupEngine:
                 "Recommendation is not actionable",
             )
 
+        if recommendation.option_recommendation is not None:
+            return self._no_setup(
+                recommendation.direction,
+                "Option-premium structure is required; "
+                "underlying support/resistance cannot validate an option setup",
+            )
+
         if recommendation.direction == RecommendationDirection.BULLISH:
             return self._build_long(
                 features,

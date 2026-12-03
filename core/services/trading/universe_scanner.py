@@ -72,6 +72,8 @@ class UniverseScanResult:
     opportunities: tuple[Opportunity, ...]
     ranked: tuple[RankedOpportunity, ...]
     failures: tuple[ScanFailure, ...] = ()
+    expected_count: Optional[int] = None
+    universe_coverage_verified: bool = False
 
     @property
     def count(self) -> int:
@@ -87,6 +89,25 @@ class UniverseScanResult:
     def requested_count(self) -> int:
         """Return total number of requested instruments."""
         return self.count + self.failure_count
+
+    @property
+    def unresolved_count(self) -> int:
+        """Return the number of requested instruments that failed evaluation."""
+        return self.failure_count
+
+    @property
+    def request_batch_complete(self) -> bool:
+        """Return whether every supplied request was evaluated successfully."""
+        return (
+            self.failure_count == 0
+            and self.expected_count is not None
+            and self.requested_count == self.expected_count
+        )
+
+    @property
+    def complete(self) -> bool:
+        """Return whether the configured universe scan is verified complete."""
+        return self.request_batch_complete and self.universe_coverage_verified
 
     @property
     def tradeable(self) -> tuple[RankedOpportunity, ...]:
@@ -152,6 +173,8 @@ class UniverseScanner:
             opportunities=opportunities,
             ranked=tuple(ranked),
             failures=batch.failures,
+            expected_count=len(requests),
+            universe_coverage_verified=False,
         )
 
     def scan_many(

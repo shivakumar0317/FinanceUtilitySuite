@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import Any
-from datetime import datetime
+from datetime import datetime, timezone
 
 import math
 import pandas as pd
@@ -118,7 +118,7 @@ class AngelOneMarketDataProvider(MarketDataProvider):
             instrument=request.instrument,
             data=data,
             source=self.name,
-            retrieved_at=datetime.now(),
+            retrieved_at=datetime.now(timezone.utc),
         )
 
     def get_option_data(

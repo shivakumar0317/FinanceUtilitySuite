@@ -34,6 +34,7 @@ from core.services.trading.recommendation_models import (
     RecommendationDirection,
     RiskLevels,
 )
+from core.services.trading.trading_config import TradingConfig
 from core.services.trading.trade_setup_engine import TradeSetupEngine
 from core.services.trading.trading_setup_decision import TradingSetupDecision
 from core.services.trading.risk_engine import (
@@ -188,11 +189,17 @@ class TradingDecisionEngine:
         self,
         recommendation_engine: Optional[RecommendationEngine] = None,
         risk_engine: Optional[RiskEngine] = None,
+        config: Optional[TradingConfig] = None,
     ) -> None:
+        self.config = config or TradingConfig()
+
         self.recommendation_engine = (
             recommendation_engine or RecommendationEngine()
         )
-        self.risk_engine = risk_engine or RiskEngine()
+
+        self.risk_engine = risk_engine or RiskEngine(
+            limits=self.config.risk_limits
+        )
 
     def evaluate(
         self,
@@ -200,7 +207,7 @@ class TradingDecisionEngine:
         *,
         symbol: str,
         instrument_type: str,
-        capital: float,
+        capital: Optional[float] = None,
         entry_price: float,
         stop_loss: float,
         target_price: float,
@@ -240,6 +247,7 @@ class TradingDecisionEngine:
         risk_instrument_type:
             Optional explicit risk classification.
         """
+        capital = self.config.capital if capital is None else capital
 
         risk_type = self._resolve_risk_instrument_type(
             instrument_type,
@@ -311,12 +319,14 @@ class TradingDecisionEngine:
         *,
         symbol: str,
         instrument_type: str,
-        capital: float,
+        capital: Optional[float] = None,
         current_price: float,
         lot_size: int = 1,
         risk_instrument_type: Optional[RiskInstrumentType] = None,
     ) -> TradingSetupDecision:
         """Evaluate recommendation, trade setup and risk together."""
+
+        capital = self.config.capital if capital is None else capital
 
         risk_type = self._resolve_risk_instrument_type(
             instrument_type,
@@ -412,6 +422,9 @@ class TradingDecisionEngine:
 
         if normalized == "EQUITY":
             return RiskInstrumentType.EQUITY
+
+        if normalized == "INDEX":
+            return RiskInstrumentType.INDEX
 
         if normalized in {
             "INDEX_OPTION",
