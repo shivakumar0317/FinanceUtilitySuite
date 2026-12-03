@@ -522,3 +522,42 @@ def test_unsupported_interval_is_rejected(engine):
 
     assert is_fresh is False
     assert status == "unsupported_candle_interval"
+
+def test_incomplete_intraday_candle_is_rejected(engine):
+    # 14:59 IST. The 14:55 five-minute candle
+    # will not complete until 15:00 IST.
+    now = datetime(2026, 12, 2, 9, 29, tzinfo=timezone.utc)
+
+    data = pd.DataFrame({
+        "timestamp": [
+            pd.Timestamp("2026-12-02 14:55:00", tz="Asia/Kolkata")
+        ]
+    })
+
+    is_fresh, status = engine._check_candle_freshness(
+        market_data=data,
+        interval="5m",
+        now=now,
+    )
+
+    assert is_fresh is False
+    assert status == "incomplete_candle"
+
+def test_completed_intraday_candle_is_accepted_at_close_time(engine):
+    # 15:00 IST. The 14:55 five-minute candle is now complete.
+    now = datetime(2026, 12, 2, 9, 30, tzinfo=timezone.utc)
+
+    data = pd.DataFrame({
+        "timestamp": [
+            pd.Timestamp("2026-12-02 14:55:00", tz="Asia/Kolkata")
+        ]
+    })
+
+    is_fresh, status = engine._check_candle_freshness(
+        market_data=data,
+        interval="5m",
+        now=now,
+    )
+
+    assert is_fresh is True
+    assert status == "fresh"

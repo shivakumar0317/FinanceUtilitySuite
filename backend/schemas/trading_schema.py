@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from datetime import date
 
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 from core.services.trading.instrument_models import (
@@ -25,7 +27,7 @@ class TradingScanRequest(BaseModel):
         min_length=1,
         max_length=50,
     )
-    interval: str = Field(default="5m", min_length=1, max_length=10)
+    interval: Literal["5m"] = "5m"
     lookback_days: int = Field(default=5, ge=1, le=30)
 
 class TradingInstrumentResponse(BaseModel):

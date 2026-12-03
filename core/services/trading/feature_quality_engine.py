@@ -92,7 +92,7 @@ class FeatureQualityEngine:
 
         return True, "fresh"
 
-    
+
     @staticmethod
     def _check_candle_freshness(
         market_data: pd.DataFrame,
@@ -176,6 +176,15 @@ class FeatureQualityEngine:
         # During the trading session, allow a reasonable
         # delay based on the requested candle interval.
         if market_open <= current_time < market_close:
+
+            # Reject a candle that has not completed yet.
+            candle_close_time = latest_candle + timedelta(
+                minutes=interval_minutes
+            )
+
+            if candle_close_time > current_time:
+                return False, "incomplete_candle"
+
             allowed_age = timedelta(
                 minutes=max(interval_minutes * 3, 15)
             )
@@ -204,7 +213,7 @@ class FeatureQualityEngine:
 
         # Before market opens, the previous session could
         # have been affected by an exchange holiday.
-        return False, "previous_session_candle_unverified" 
+        return False, "previous_session_candle_unverified"
 
     def evaluate(
         self,
@@ -217,7 +226,7 @@ class FeatureQualityEngine:
     ) -> FeatureQualityResult:
         """Calculate a quality score between 0 and 100."""
 
-        
+
         retrieval_is_fresh, retrieval_status = (
             self._check_retrieval_freshness(
                 retrieved_at=retrieved_at,
